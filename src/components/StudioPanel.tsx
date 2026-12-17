@@ -159,19 +159,21 @@ export function StudioPanel({
             onClick={() => fileRef.current?.click()}
             className="group w-full flex items-center gap-3 rounded-lg border border-dashed border-white/15 bg-zinc-900/50 hover:bg-zinc-900 hover:border-white/30 p-2.5 text-left transition-colors cursor-pointer"
           >
-            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md border border-white/10 bg-zinc-900">
-              {previewUrl && (
+            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md border border-white/10 bg-zinc-900 flex items-center justify-center">
+              {previewUrl ? (
                 <img
                   src={previewUrl}
                   alt={imageLabel}
                   className="h-full w-full object-cover"
                 />
+              ) : (
+                <HugeiconsIcon icon={Image01Icon} size={18} strokeWidth={1.5} className="text-zinc-500" />
               )}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200 group-hover:text-white">
                 <HugeiconsIcon icon={Upload02Icon} size={13} strokeWidth={1.6} />
-                <span className="truncate">{imageLabel}</span>
+                <span className="truncate">{imageLabel || "Choose an image"}</span>
               </div>
               <p className="mt-0.5 text-[11px] font-normal text-zinc-500">
                 Click or drop PNG, JPG, WebP anywhere
@@ -179,24 +181,26 @@ export function StudioPanel({
             </div>
           </button>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            {SAMPLE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onSelectPreset(preset.id)}
-                className={cn(
-                  "rounded-lg border px-2.5 py-1.5 text-left transition-colors cursor-pointer",
-                  activePresetId === preset.id
-                    ? "border-white/30 bg-white/10 text-zinc-100"
-                    : "border-white/8 bg-zinc-900/40 text-zinc-400 hover:text-zinc-200 hover:border-white/15"
-                )}
-              >
-                <div className="text-[11.5px] font-medium truncate">{preset.label}</div>
-                <div className="text-[10px] font-normal text-zinc-500 truncate">{preset.subtitle}</div>
-              </button>
-            ))}
-          </div>
+          {SAMPLE_PRESETS.length > 0 && (
+            <div className={cn("grid gap-1.5", SAMPLE_PRESETS.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
+              {SAMPLE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onSelectPreset(preset.id)}
+                  className={cn(
+                    "rounded-lg border px-2.5 py-1.5 text-left transition-colors cursor-pointer",
+                    activePresetId === preset.id
+                      ? "border-white/30 bg-white/10 text-zinc-100"
+                      : "border-white/8 bg-zinc-900/40 text-zinc-400 hover:text-zinc-200 hover:border-white/15"
+                  )}
+                >
+                  <div className="text-[11.5px] font-medium truncate">{preset.label}</div>
+                  <div className="text-[10px] font-normal text-zinc-500 truncate">{preset.subtitle}</div>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
         <div className="h-px bg-white/8" />

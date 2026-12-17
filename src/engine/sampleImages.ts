@@ -2,7 +2,6 @@ export interface SamplePreset {
   id: string;
   label: string;
   subtitle: string;
-  previewSrc?: string;
   loadSource: () => Promise<{
     source: HTMLImageElement | HTMLCanvasElement;
     previewUrl: string;
@@ -11,32 +10,7 @@ export interface SamplePreset {
   }>;
 }
 
-export function loadImageFromUrl(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = (err) => reject(err);
-    img.src = url;
-  });
-}
-
 export const SAMPLE_PRESETS: SamplePreset[] = [
-  {
-    id: "portrait",
-    label: "Default Portrait",
-    subtitle: "3D sculpted replica",
-    previewSrc: "./default-portrait.jpg",
-    loadSource: async () => {
-      const url = "./default-portrait.jpg";
-      const img = await loadImageFromUrl(url);
-      return {
-        source: img,
-        previewUrl: url,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-      };
-    },
-  },
   {
     id: "bloom",
     label: "Velvet Rose",

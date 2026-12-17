@@ -50,7 +50,7 @@
 
 ## Studio Controls
 
-- **Source Image:** Upload custom images, switch between built-in presets (`Default Portrait`, `Velvet Rose`), and trim outer borders (`0%`–`14%`).
+- **Studio Controls:** Upload custom images, try the built-in `Velvet Rose` sample, and trim outer borders (`0%`–`14%`).
 - **Text Content:** Choose `117 Langs`, `Text + 117`, or `Your Text`, with a live word/character counter (`5` words / `44` chars max).
 - **3D Structure & Color:** Adjust `3D Relief Depth`, `Word Density`, `Contour Edge Trace`, `Text Scale`, `Border Crop Trim`, `Exact Image Color Fidelity`, and `Highlight Bloom`.
 
@@ -80,7 +80,6 @@ npm run preview
 
 ```text
 ├── .github/workflows/deploy.yml   # GitHub Pages build & deploy workflow
-├── public/default-portrait.jpg    # Built-in default portrait image
 ├── index.html                     # App shell & Google Noto / Inter fonts
 └── src/
     ├── App.tsx                    # Main viewport, HUD, search, shortcuts & drag-drop

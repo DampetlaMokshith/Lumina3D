@@ -4,6 +4,7 @@ import {
   ArrowExpandIcon,
   Download02Icon,
   EyeIcon,
+  Image01Icon,
   NextIcon,
   RotateLeft01Icon,
   Search01Icon,
@@ -18,8 +19,15 @@ import {
   type SceneTelemetry,
 } from "./engine/LuminaScene";
 import { TIMELINE_PHASES, TOTAL_DURATION } from "./engine/timeline";
-import { cn, foldText } from "./lib/utils";
-import { Button } from "./components/ui";
+import {
+  clampPhraseInput,
+  cn,
+  countWords,
+  foldText,
+  MAX_CUSTOM_CHARS,
+  MAX_CUSTOM_WORDS,
+} from "./lib/utils";
+import { Button, Input, SegmentedControl } from "./components/ui";
 import { StudioPanel } from "./components/StudioPanel";
 
 const DEFAULT_PARAMS: ImageBuildParams = {
@@ -52,15 +60,14 @@ export default function App() {
   const objectUrlRef = React.useRef<string | null>(null);
 
   const [studioOpen, setStudioOpen] = React.useState(false);
+  const [hasImage, setHasImage] = React.useState(false);
   const [draggingFile, setDraggingFile] = React.useState(false);
-  const [isBuilding, setIsBuilding] = React.useState(true);
+  const [isBuilding, setIsBuilding] = React.useState(false);
   const [isDirty, setIsDirty] = React.useState(false);
 
-  const [activePresetId, setActivePresetId] = React.useState<string | null>(
-    SAMPLE_PRESETS[0].id
-  );
+  const [activePresetId, setActivePresetId] = React.useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState("");
-  const [imageLabel, setImageLabel] = React.useState(SAMPLE_PRESETS[0].label);
+  const [imageLabel, setImageLabel] = React.useState("");
   const [imageDims, setImageDims] = React.useState<{ w: number; h: number } | null>(null);
 
   const [textMode, setTextMode] = React.useState<TextAtlasMode>("117-languages");
@@ -116,30 +123,12 @@ export default function App() {
     );
     controllerRef.current = ctrl;
 
-    let cancelled = false;
-    const preset = SAMPLE_PRESETS[0];
-    preset.loadSource().then((loaded) => {
-      if (cancelled) return;
-      sourceRef.current = loaded.source;
-      setPreviewUrl(loaded.previewUrl);
-      setImageLabel(preset.label);
-      setImageDims({ w: loaded.width, h: loaded.height });
-      runRebuild(
-        loaded.source,
-        "117-languages",
-        "I Love You",
-        DEFAULT_PARAMS,
-        true
-      );
-    });
-
     return () => {
-      cancelled = true;
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
       ctrl.dispose();
       controllerRef.current = null;
     };
-  }, [runRebuild]);
+  }, []);
 
   const handleSelectPreset = async (presetId: string) => {
     const preset = SAMPLE_PRESETS.find((p) => p.id === presetId);
@@ -150,6 +139,7 @@ export default function App() {
     }
     const loaded = await preset.loadSource();
     sourceRef.current = loaded.source;
+    setHasImage(true);
     setActivePresetId(preset.id);
     setImageLabel(preset.label);
     setPreviewUrl(loaded.previewUrl);
@@ -164,6 +154,7 @@ export default function App() {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = url;
       sourceRef.current = img;
+      setHasImage(true);
       setActivePresetId(null);
       setImageLabel(file.name);
       setPreviewUrl(url);
@@ -267,6 +258,92 @@ export default function App() {
         </div>
       )}
 
+      {!hasImage && (
+        <main className="absolute inset-0 z-20 flex items-center justify-center px-4 py-6">
+          <div className="w-full max-w-[420px] rounded-2xl border border-white/10 bg-zinc-950/88 p-5 sm:p-6 backdrop-blur-xl shadow-2xl space-y-5">
+            <div className="space-y-1.5">
+              <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-zinc-200">
+                <HugeiconsIcon icon={Image01Icon} size={18} strokeWidth={1.6} />
+              </div>
+              <h1 className="pt-1 text-lg sm:text-xl font-medium tracking-tight text-zinc-100">
+                Sculpt any image in 3D text
+              </h1>
+              <p className="text-xs sm:text-[13px] font-normal leading-relaxed text-zinc-400">
+                Upload a photo to weave its exact colors and contours across 117 languages or your own phrase.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="group w-full flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-zinc-900/45 hover:bg-zinc-900/80 hover:border-white/35 px-4 py-7 text-center transition-colors cursor-pointer"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-950 transition-transform group-hover:scale-105">
+                <HugeiconsIcon icon={Upload02Icon} size={18} strokeWidth={1.7} />
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[13px] font-medium text-zinc-100">
+                  Choose or drop an image
+                </p>
+                <p className="text-[11px] font-normal text-zinc-500">
+                  PNG, JPG, or WebP · processed locally in browser
+                </p>
+              </div>
+            </button>
+
+            <div className="space-y-2.5 pt-1 border-t border-white/8">
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="font-medium text-zinc-300">Text mode</span>
+                <span className="font-normal tabular-nums text-zinc-500">
+                  {countWords(customText)}/{MAX_CUSTOM_WORDS} words
+                </span>
+              </div>
+
+              <SegmentedControl<TextAtlasMode>
+                value={textMode}
+                onChange={setTextMode}
+                options={[
+                  { value: "117-languages", label: "117 Langs" },
+                  { value: "hybrid", label: "Text + 117" },
+                  { value: "custom", label: "Your Text" },
+                ]}
+              />
+
+              <Input
+                value={customText}
+                onChange={(e) => {
+                  const clamped = clampPhraseInput(e.target.value);
+                  setCustomText(clamped);
+                  if (
+                    textMode === "117-languages" &&
+                    clamped.trim().length > 0 &&
+                    clamped.trim().toLowerCase() !== "i love you"
+                  ) {
+                    setTextMode("hybrid");
+                  }
+                }}
+                placeholder="Type phrase (e.g. I miss you)…"
+                maxLength={MAX_CUSTOM_CHARS}
+                disabled={textMode === "117-languages"}
+              />
+            </div>
+
+            {SAMPLE_PRESETS.length > 0 && (
+              <div className="flex items-center justify-center pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectPreset(SAMPLE_PRESETS[0].id)}
+                  className="text-[11.5px] font-normal text-zinc-400 hover:text-zinc-200 underline underline-offset-4 decoration-white/20 transition-colors cursor-pointer"
+                >
+                  Or preview {SAMPLE_PRESETS[0].label} sample
+                </button>
+              </div>
+            )}
+          </div>
+        </main>
+      )}
+
+      {hasImage && (
       <header className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 pointer-events-none">
         <div className="pointer-events-auto flex items-center w-full sm:w-auto">
           {telemetry.mode === "intro" ? (
@@ -448,6 +525,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      )}
 
       <StudioPanel
         open={studioOpen}
@@ -491,6 +569,8 @@ export default function App() {
         }}
       />
 
+      {hasImage && (
+      <>
       <div className="absolute left-3.5 sm:left-5 bottom-[max(1.9rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-10 pointer-events-none flex items-end gap-4 sm:gap-6">
         <div>
           <div className="text-xl sm:text-[28px] font-medium tracking-tight tabular-nums leading-none text-zinc-100">
@@ -568,6 +648,8 @@ export default function App() {
             </span>
           </span>
         </div>
+      )}
+      </>
       )}
     </div>
   );
