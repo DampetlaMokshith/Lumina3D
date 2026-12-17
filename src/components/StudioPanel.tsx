@@ -149,7 +149,7 @@ export function StudioPanel({
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept="image/*,.heic,.heif,.HEIC,.HEIF,.avif"
             onChange={handleFileChange}
             className="hidden"
           />

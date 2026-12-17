@@ -13,6 +13,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { AtlasPhraseSpec, TextAtlasMode } from "./engine/languages";
 import type { ImageBuildParams } from "./engine/imageAnalyzer";
+import { decodeUploadedImage, isLikelyImageFile } from "./engine/imageLoader";
 import { SAMPLE_PRESETS } from "./engine/sampleImages";
 import {
   LuminaSceneController,
@@ -38,19 +39,6 @@ const DEFAULT_PARAMS: ImageBuildParams = {
   borderTrim: 0.0,
 };
 
-function loadImageFromFile(file: File): Promise<{ img: HTMLImageElement; url: string }> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => resolve({ img, url });
-    img.onerror = (err) => {
-      URL.revokeObjectURL(url);
-      reject(err);
-    };
-    img.src = url;
-  });
-}
-
 export default function App() {
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -64,6 +52,7 @@ export default function App() {
   const [draggingFile, setDraggingFile] = React.useState(false);
   const [isBuilding, setIsBuilding] = React.useState(false);
   const [isDirty, setIsDirty] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
 
   const [activePresetId, setActivePresetId] = React.useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState("");
@@ -148,20 +137,29 @@ export default function App() {
   };
 
   const handleFileUpload = async (file: File) => {
-    if (!file.type.startsWith("image/")) return;
+    if (!isLikelyImageFile(file)) {
+      setUploadError("Please select an image file (PNG, JPG, WebP, or HEIC).");
+      return;
+    }
+    setUploadError(null);
+    setIsBuilding(true);
     try {
-      const { img, url } = await loadImageFromFile(file);
+      const decoded = await decodeUploadedImage(file);
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = url;
-      sourceRef.current = img;
+      objectUrlRef.current = decoded.objectUrl;
+      sourceRef.current = decoded.source;
       setHasImage(true);
       setActivePresetId(null);
       setImageLabel(file.name);
-      setPreviewUrl(url);
-      setImageDims({ w: img.naturalWidth, h: img.naturalHeight });
-      await runRebuild(img, textMode, customText, buildParams, true);
+      setPreviewUrl(decoded.previewUrl);
+      setImageDims({ w: decoded.width, h: decoded.height });
+      await runRebuild(decoded.source, textMode, customText, buildParams, true);
     } catch (err) {
       console.error("Failed to load uploaded image", err);
+      setUploadError(
+        "Could not decode this image format. Try exporting as JPG/PNG or standard HEIC."
+      );
+      setIsBuilding(false);
     }
   };
 
@@ -235,7 +233,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif,.HEIC,.HEIF,.avif"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -243,6 +241,19 @@ export default function App() {
           e.target.value = "";
         }}
       />
+
+      {uploadError && (
+        <div className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 w-[min(92vw,420px)] rounded-xl border border-red-500/30 bg-zinc-950/95 px-3.5 py-2.5 text-xs font-normal text-red-200 backdrop-blur-xl shadow-2xl flex items-center justify-between gap-3">
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError(null)}
+            className="text-zinc-400 hover:text-white text-[11px] font-medium shrink-0 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {draggingFile && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-zinc-950/80 backdrop-blur-md border-2 border-dashed border-white/30 m-4 rounded-2xl pointer-events-none">
@@ -283,10 +294,10 @@ export default function App() {
               </div>
               <div className="space-y-0.5">
                 <p className="text-[13px] font-medium text-zinc-100">
-                  Choose or drop an image
+                  {isBuilding ? "Decoding & sculpting…" : "Choose or drop an image"}
                 </p>
                 <p className="text-[11px] font-normal text-zinc-500">
-                  PNG, JPG, or WebP · processed locally in browser
+                  PNG, JPG, WebP, or Apple HEIC · processed locally
                 </p>
               </div>
             </button>
