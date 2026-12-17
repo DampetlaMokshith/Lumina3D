@@ -224,7 +224,7 @@ export default function App() {
   return (
     <div
       ref={viewportRef}
-      className="relative w-screen h-screen overflow-hidden bg-[#050507] text-zinc-100"
+      className="relative w-full h-[100dvh] overflow-hidden bg-[#050507] text-zinc-100 select-none"
       onDragOver={(e) => {
         e.preventDefault();
         setDraggingFile(true);
@@ -239,7 +239,7 @@ export default function App() {
         if (file) handleFileUpload(file);
       }}
     >
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" />
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block touch-none" />
 
       <input
         ref={fileInputRef}
@@ -267,10 +267,10 @@ export default function App() {
         </div>
       )}
 
-      <header className="absolute top-4 left-4 right-4 z-20 flex items-center justify-between gap-3 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-2">
+      <header className="absolute top-[max(0.75rem,env(safe-area-inset-top))] left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 pointer-events-none">
+        <div className="pointer-events-auto flex items-center w-full sm:w-auto">
           {telemetry.mode === "intro" ? (
-            <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-950/70 p-1 backdrop-blur-md">
+            <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-0.5 sm:gap-1 rounded-lg border border-white/10 bg-zinc-950/70 p-1 backdrop-blur-md">
               {TIMELINE_PHASES.map((phase, idx) => {
                 const isCurrent = idx === curPhaseIndex;
                 const isPast = idx < curPhaseIndex;
@@ -278,7 +278,7 @@ export default function App() {
                   <span
                     key={phase.id}
                     className={cn(
-                      "px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors capitalize",
+                      "flex-1 sm:flex-none text-center px-1.5 sm:px-2.5 py-1 rounded-md text-[10.5px] sm:text-[11px] font-medium transition-colors capitalize",
                       isCurrent
                         ? "bg-zinc-100 text-zinc-950"
                         : isPast
@@ -292,7 +292,7 @@ export default function App() {
               })}
             </div>
           ) : (
-            <div className="relative w-72 sm:w-80">
+            <div className="relative w-full sm:w-72 md:w-80">
               <div className="relative">
                 <HugeiconsIcon
                   icon={Search01Icon}
@@ -324,12 +324,12 @@ export default function App() {
                     }
                   }}
                   placeholder="Find language or phrase…"
-                  className="h-8 w-full rounded-lg border border-white/10 bg-zinc-950/75 pl-8 pr-3 text-xs font-normal text-zinc-100 placeholder:text-zinc-500 backdrop-blur-md focus:outline-none focus:border-white/30"
+                  className="h-9 sm:h-8 w-full rounded-lg border border-white/10 bg-zinc-950/75 pl-8 pr-3 text-xs font-normal text-zinc-100 placeholder:text-zinc-500 backdrop-blur-md focus:outline-none focus:border-white/30"
                 />
               </div>
 
               {searchFocused && searchQuery.trim().length > 0 && (
-                <div className="mt-1.5 rounded-lg border border-white/10 bg-zinc-950/95 p-1 backdrop-blur-xl shadow-xl">
+                <div className="mt-1.5 rounded-lg border border-white/10 bg-zinc-950/95 p-1 backdrop-blur-xl shadow-xl max-h-56 overflow-y-auto">
                   {searchHits.length > 0 ? (
                     searchHits.map((hit, idx) => (
                       <button
@@ -340,7 +340,7 @@ export default function App() {
                           handleFocusHit(hit);
                         }}
                         className={cn(
-                          "w-full flex items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer",
+                          "w-full flex items-center justify-between gap-3 rounded-md px-2.5 py-2 sm:py-1.5 text-left text-xs transition-colors cursor-pointer",
                           idx === activeHit
                             ? "bg-white/12 text-white"
                             : "text-zinc-300 hover:bg-white/6"
@@ -367,79 +367,85 @@ export default function App() {
           )}
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <HugeiconsIcon icon={Upload02Icon} size={14} strokeWidth={1.6} />
-            <span className="hidden sm:inline">Upload Image</span>
-          </Button>
+        <div className="pointer-events-auto flex items-center gap-1.5 justify-between sm:justify-end">
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <HugeiconsIcon icon={Upload02Icon} size={14} strokeWidth={1.6} />
+              <span>Upload</span>
+              <span className="hidden sm:inline">Image</span>
+            </Button>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setStudioOpen((v) => !v)}
-            className={cn(studioOpen && "border-white/30 bg-zinc-900 text-white")}
-          >
-            <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} strokeWidth={1.6} />
-            <span>Studio</span>
-            {isDirty && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
-          </Button>
-
-          {telemetry.mode === "intro" ? (
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => controllerRef.current?.skipIntro()}
+              onClick={() => setStudioOpen((v) => !v)}
+              className={cn(studioOpen && "border-white/30 bg-zinc-900 text-white")}
             >
-              <HugeiconsIcon icon={NextIcon} size={14} strokeWidth={1.6} />
-              <span className="hidden sm:inline">Skip</span>
+              <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} strokeWidth={1.6} />
+              <span>Studio</span>
+              {isDirty && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
             </Button>
-          ) : (
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {telemetry.mode === "intro" ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => controllerRef.current?.skipIntro()}
+              >
+                <HugeiconsIcon icon={NextIcon} size={14} strokeWidth={1.6} />
+                <span>Skip</span>
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => controllerRef.current?.overview()}
+              >
+                <HugeiconsIcon icon={EyeIcon} size={14} strokeWidth={1.6} />
+                <span className="hidden xs:inline sm:inline">Overview</span>
+              </Button>
+            )}
+
             <Button
               variant="secondary"
-              size="sm"
-              onClick={() => controllerRef.current?.overview()}
+              size="icon"
+              onClick={() => controllerRef.current?.replay()}
+              title="Replay intro (Space)"
+              aria-label="Replay intro"
             >
-              <HugeiconsIcon icon={EyeIcon} size={14} strokeWidth={1.6} />
-              <span className="hidden sm:inline">Overview</span>
+              <HugeiconsIcon icon={RotateLeft01Icon} size={14} strokeWidth={1.6} />
             </Button>
-          )}
 
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => controllerRef.current?.replay()}
-            title="Replay intro (Space)"
-            aria-label="Replay intro"
-          >
-            <HugeiconsIcon icon={RotateLeft01Icon} size={14} strokeWidth={1.6} />
-          </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={() => controllerRef.current?.exportPng()}
+              title="Save PNG snapshot"
+              aria-label="Save PNG snapshot"
+            >
+              <HugeiconsIcon icon={Download02Icon} size={14} strokeWidth={1.6} />
+            </Button>
 
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => controllerRef.current?.exportPng()}
-            title="Save PNG snapshot"
-            aria-label="Save PNG snapshot"
-          >
-            <HugeiconsIcon icon={Download02Icon} size={14} strokeWidth={1.6} />
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => {
-              if (document.fullscreenElement) document.exitFullscreen();
-              else document.documentElement.requestFullscreen();
-            }}
-            title="Toggle fullscreen (F)"
-            aria-label="Toggle fullscreen"
-          >
-            <HugeiconsIcon icon={ArrowExpandIcon} size={14} strokeWidth={1.6} />
-          </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={() => {
+                if (document.fullscreenElement) document.exitFullscreen();
+                else document.documentElement.requestFullscreen();
+              }}
+              title="Toggle fullscreen (F)"
+              aria-label="Toggle fullscreen"
+              className="hidden sm:inline-flex"
+            >
+              <HugeiconsIcon icon={ArrowExpandIcon} size={14} strokeWidth={1.6} />
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -485,40 +491,40 @@ export default function App() {
         }}
       />
 
-      <div className="absolute left-5 bottom-6 z-10 pointer-events-none flex items-end gap-6">
+      <div className="absolute left-3.5 sm:left-5 bottom-[max(1.9rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-10 pointer-events-none flex items-end gap-4 sm:gap-6">
         <div>
-          <div className="text-2xl sm:text-[28px] font-medium tracking-tight tabular-nums leading-none text-zinc-100">
+          <div className="text-xl sm:text-[28px] font-medium tracking-tight tabular-nums leading-none text-zinc-100">
             {telemetry.wordCount.toLocaleString("en-US")}
           </div>
-          <div className="mt-1.5 text-[11px] font-normal text-zinc-400">
+          <div className="mt-1 sm:mt-1.5 text-[10px] sm:text-[11px] font-normal text-zinc-400">
             phrases woven
           </div>
         </div>
         <div>
-          <div className="text-lg sm:text-xl font-medium tracking-tight tabular-nums leading-none text-zinc-200">
+          <div className="text-base sm:text-xl font-medium tracking-tight tabular-nums leading-none text-zinc-200">
             {textMode === "custom" ? "1" : "117"}
           </div>
-          <div className="mt-1.5 text-[11px] font-normal text-zinc-400">
+          <div className="mt-1 sm:mt-1.5 text-[10px] sm:text-[11px] font-normal text-zinc-400">
             {textMode === "custom" ? "custom phrase" : "languages"}
           </div>
         </div>
       </div>
 
       <div
-        className="absolute right-5 bottom-6 z-10 max-w-xs rounded-xl border border-white/12 bg-zinc-950/75 px-4 py-3 text-right backdrop-blur-md pointer-events-none transition-transform duration-150"
+        className="absolute right-3.5 sm:right-5 bottom-[max(1.9rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-10 max-w-[178px] sm:max-w-xs rounded-xl border border-white/12 bg-zinc-950/80 px-3 py-2 sm:px-4 sm:py-3 text-right backdrop-blur-md pointer-events-none transition-transform duration-150"
         style={{
           opacity: telemetry.spot ? telemetry.spot.alpha : 0,
           transform: `translateY(${telemetry.spot ? (1 - telemetry.spot.alpha) * 10 : 10}px)`,
         }}
       >
-        <div className="text-[10px] font-medium uppercase tracking-widest text-zinc-400">
+        <div className="text-[9px] sm:text-[10px] font-medium uppercase tracking-widest text-zinc-400">
           now reading
         </div>
-        <div className="mt-1 text-lg font-medium tracking-tight text-zinc-100">
+        <div className="mt-0.5 sm:mt-1 text-sm sm:text-lg font-medium tracking-tight text-zinc-100 truncate">
           {telemetry.spot?.spec.name ?? ""}
         </div>
         <div
-          className="mt-0.5 text-base font-normal text-zinc-300"
+          className="mt-0.5 text-xs sm:text-base font-normal text-zinc-300 truncate"
           style={{ fontFamily: telemetry.spot?.spec.fontFamily }}
           dir={telemetry.spot?.spec.rtl ? "rtl" : "ltr"}
         >
@@ -527,14 +533,14 @@ export default function App() {
       </div>
 
       <div
-        className="absolute left-4 right-4 bottom-20 z-10 text-center pointer-events-none"
+        className="absolute left-4 right-4 bottom-24 sm:bottom-20 z-10 text-center pointer-events-none"
         style={{
           opacity: telemetry.quoteOpacity,
           transform: `translateY(${(1 - telemetry.quoteOpacity) * 8}px)`,
         }}
       >
         <p
-          className="text-xl sm:text-2xl italic font-normal text-zinc-100/90"
+          className="text-lg sm:text-2xl italic font-normal text-zinc-100/90"
           style={{ fontFamily: "var(--font-serif)" }}
         >
           Every contour holds a thousand words.
@@ -542,21 +548,24 @@ export default function App() {
       </div>
 
       {telemetry.mode === "intro" ? (
-        <div className="absolute left-5 right-5 bottom-2.5 z-10 flex items-center gap-3 pointer-events-none">
+        <div className="absolute left-3.5 right-3.5 sm:left-5 sm:right-5 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-10 flex items-center gap-3 pointer-events-none">
           <div className="h-[2px] flex-1 rounded-full bg-white/10 overflow-hidden">
             <div
               className="h-full bg-zinc-200 transition-[width] duration-75"
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <span className="text-[11px] font-normal tabular-nums text-zinc-500">
+          <span className="text-[10.5px] sm:text-[11px] font-normal tabular-nums text-zinc-500">
             {secondsStr}
           </span>
         </div>
       ) : (
-        <div className="hidden sm:block absolute left-1/2 -translate-x-1/2 bottom-3 z-10 pointer-events-none">
-          <span className="text-[11px] font-normal text-zinc-500">
-            Drag to orbit · Scroll to zoom · Drop any image to transform · Esc overview
+        <div className="absolute left-0 right-0 bottom-[max(0.45rem,env(safe-area-inset-bottom))] z-10 text-center pointer-events-none">
+          <span className="text-[10px] sm:text-[11px] font-normal text-zinc-500">
+            <span className="sm:hidden">Drag to orbit · Pinch to zoom</span>
+            <span className="hidden sm:inline">
+              Drag to orbit · Scroll to zoom · Drop any image to transform · Esc overview
+            </span>
           </span>
         </div>
       )}

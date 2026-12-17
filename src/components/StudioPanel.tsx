@@ -99,27 +99,39 @@ export function StudioPanel({
   };
 
   return (
-    <aside className="fixed left-4 top-16 bottom-4 z-30 w-[336px] max-w-[calc(100vw-2rem)] flex flex-col rounded-xl border border-white/10 bg-zinc-950/90 backdrop-blur-xl shadow-2xl overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon
-            icon={SlidersHorizontalIcon}
-            size={15}
-            strokeWidth={1.6}
-            className="text-zinc-300"
-          />
-          <span className="text-[13px] font-medium text-zinc-100">
-            Studio Controls
-          </span>
+    <>
+      {/* Mobile backdrop */}
+      <div
+        className="fixed inset-0 z-20 bg-black/50 backdrop-blur-[2px] md:hidden"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside className="fixed inset-x-0 bottom-0 z-30 max-h-[80dvh] flex flex-col rounded-t-2xl border-t border-x border-white/12 bg-zinc-950/95 backdrop-blur-xl shadow-2xl overflow-hidden md:inset-x-auto md:left-4 md:top-16 md:bottom-4 md:w-[340px] md:max-h-none md:rounded-xl md:border">
+        {/* Mobile grab handle */}
+        <div className="flex justify-center pt-2 pb-0.5 md:hidden">
+          <span className="h-1 w-9 rounded-full bg-white/20" />
         </div>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close studio">
-          <HugeiconsIcon icon={Cancel01Icon} size={15} strokeWidth={1.6} />
-        </Button>
-      </div>
 
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-2.5 md:py-3 border-b border-white/10">
+          <div className="flex items-center gap-2">
+            <HugeiconsIcon
+              icon={SlidersHorizontalIcon}
+              size={15}
+              strokeWidth={1.6}
+              className="text-zinc-300"
+            />
+            <span className="text-[13px] font-medium text-zinc-100">
+              Studio Controls
+            </span>
+          </div>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close studio">
+            <HugeiconsIcon icon={Cancel01Icon} size={15} strokeWidth={1.6} />
+          </Button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-5">
         {/* 1. Image Source */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
@@ -338,13 +350,16 @@ export function StudioPanel({
       </div>
 
       {/* Footer Apply */}
-      <div className="p-3.5 border-t border-white/10 bg-zinc-950/95">
+      <div className="p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-zinc-950/95">
         <Button
           variant="default"
           size="md"
-          onClick={onApplyRebuild}
+          onClick={() => {
+            onApplyRebuild();
+            if (window.innerWidth < 768) onClose();
+          }}
           disabled={isBuilding}
-          className="w-full"
+          className="w-full h-10 md:h-9"
         >
           <HugeiconsIcon icon={SparklesIcon} size={14} strokeWidth={1.6} />
           {isBuilding
@@ -355,5 +370,6 @@ export function StudioPanel({
         </Button>
       </div>
     </aside>
+    </>
   );
 }

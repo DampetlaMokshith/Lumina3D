@@ -95,6 +95,7 @@ export class LuminaSceneController {
   private onTelemetry: (t: SceneTelemetry) => void;
   private lastUiEmit = 0;
   private disposed = false;
+  private resizeObserver: ResizeObserver | null = null;
 
   constructor(
     container: HTMLElement,
@@ -137,10 +138,15 @@ export class LuminaSceneController {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.minDistance = 0.28;
-    this.controls.maxDistance = 16;
+    this.controls.maxDistance = 24;
     this.controls.enabled = false;
 
     window.addEventListener("resize", this.handleResize);
+    window.addEventListener("orientationchange", this.handleResize);
+    if (typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(this.handleResize);
+      this.resizeObserver.observe(container);
+    }
     this.rafId = requestAnimationFrame(this.loop);
   }
 
@@ -400,8 +406,9 @@ export class LuminaSceneController {
     this.exploreFocus.mesh.getWorldPosition(wp);
     wn.copy(this.exploreFocus.normal).transformDirection(this.rootGroup.matrixWorld);
 
+    const aspectScale = Math.max(1.0, 0.92 / Math.max(0.4, this.camera.aspect));
     this.flyTo(
-      wp.clone().addScaledVector(wn, this.exploreFocus.frameDist * 1.05),
+      wp.clone().addScaledVector(wn, this.exploreFocus.frameDist * 1.05 * aspectScale),
       wp.clone()
     );
   }
@@ -472,7 +479,8 @@ export class LuminaSceneController {
       const wn = new THREE.Vector3();
       s.mesh.getWorldPosition(wp);
       wn.copy(s.normal).transformDirection(this.rootGroup.matrixWorld);
-      const dist = s.frameDist * (1.1 - 0.18 * smooth(0, 1, local));
+      const aspectScale = Math.max(1.0, 0.92 / Math.max(0.4, this.camera.aspect));
+      const dist = s.frameDist * aspectScale * (1.1 - 0.18 * smooth(0, 1, local));
       this.desiredPos.copy(wp).addScaledVector(wn, dist);
       this.desiredTarget.copy(wp);
       follow = 3.8;
@@ -619,6 +627,8 @@ export class LuminaSceneController {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener("resize", this.handleResize);
+    window.removeEventListener("orientationchange", this.handleResize);
+    this.resizeObserver?.disconnect();
     this.disposeGeometryAndSpots();
     this.structure?.dispose();
     this.atlas?.dispose();

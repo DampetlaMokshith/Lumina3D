@@ -93,9 +93,23 @@ export function evaluateTimeline(
   };
 }
 
+function computeFitZ(
+  worldWidth: number,
+  worldHeight: number,
+  viewportAspect: number
+): number {
+  const safeAspect = Math.max(0.38, viewportAspect);
+  const pad = safeAspect < 0.75 ? 0.74 : 0.62;
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(21));
+  return Math.max(
+    (worldHeight * pad) / tanHalfFov,
+    (worldWidth * pad) / (tanHalfFov * safeAspect)
+  );
+}
+
 /**
  * Computes responsive camera position & look-at target for the intro sequence
- * scaled cleanly to any uploaded image aspect ratio.
+ * scaled cleanly to any uploaded image aspect ratio and screen orientation.
  */
 export function sampleIntroCamera(
   elapsed: number,
@@ -105,10 +119,7 @@ export function sampleIntroCamera(
   outPos: THREE.Vector3,
   outTarget: THREE.Vector3
 ): void {
-  const fitZ = Math.max(
-    (worldHeight * 0.62) / Math.tan(THREE.MathUtils.degToRad(21)),
-    (worldWidth * 0.62) / (Math.tan(THREE.MathUtils.degToRad(21)) * Math.max(0.45, viewportAspect))
-  );
+  const fitZ = computeFitZ(worldWidth, worldHeight, viewportAspect);
 
   const keyframes = [
     { t: 0.0, pos: new THREE.Vector3(0.0, 0.15, fitZ * 1.18), tgt: new THREE.Vector3(0, 0, 0) },
@@ -152,10 +163,7 @@ export function getHeroCameraPose(
   outPos: THREE.Vector3,
   outTarget: THREE.Vector3
 ): void {
-  const fitZ = Math.max(
-    (worldHeight * 0.62) / Math.tan(THREE.MathUtils.degToRad(21)),
-    (worldWidth * 0.62) / (Math.tan(THREE.MathUtils.degToRad(21)) * Math.max(0.45, viewportAspect))
-  );
+  const fitZ = computeFitZ(worldWidth, worldHeight, viewportAspect);
   outPos.set(0.0, 0.04, fitZ * 1.04);
   outTarget.set(0, 0, 0.12);
 }
