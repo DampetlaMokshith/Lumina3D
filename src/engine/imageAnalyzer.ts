@@ -36,6 +36,7 @@ export interface ImageHotspot {
 
 export interface ImageStructureData {
   buffers: PackedImageBuffers;
+  instanceSpecIndices: Uint16Array;
   imageTexture: THREE.CanvasTexture;
   worldWidth: number;
   worldHeight: number;
@@ -315,6 +316,7 @@ export function buildImageStructure(
     imageUvSeed: new Float32Array(count * 4),
     timing: new Float32Array(count * 2),
   };
+  const instanceSpecIndices = new Uint16Array(count);
 
   const numEntries = atlasEntries.length;
   const customIndices = atlasEntries
@@ -454,6 +456,7 @@ export function buildImageStructure(
 
     buffers.timing[idx * 2] = gDelay;
     buffers.timing[idx * 2 + 1] = sDelay;
+    instanceSpecIndices[idx] = entry.index;
   };
 
   // Tier 1: Full-coverage staggered grid (zero gaps across entire image)
@@ -531,10 +534,11 @@ export function buildImageStructure(
   }
   candidates.sort((a, b) => b.score - a.score);
 
-  const chosenSpecs = [35, 1, 3, 12, 7]; // Tamil, Hindi, Korean, Arabic, French
-  const minSep = 0.22;
+  // First 5 spotlight IDs (Telugu, Tamil, Hindi, Korean, French) + 5 rapid-burst IDs (Japanese, Arabic, Spanish, Russian, Italian)
+  const preferredLangIds = [37, 36, 2, 4, 8, 5, 13, 7, 12, 10];
+  const minSep = 0.14;
   for (const cand of candidates) {
-    if (hotspots.length >= 5) break;
+    if (hotspots.length >= 10) break;
     if (hotspots.some((h) => {
       const hu = h.worldPos.x / worldWidth + 0.5;
       const hv = h.worldPos.y / worldHeight + 0.5;
@@ -553,8 +557,9 @@ export function buildImageStructure(
     if (customIndices.length > 0 && hotspots.length === 0) {
       specIndex = customIndices[0];
     } else if (langIndices.length > 0) {
-      const targetId = chosenSpecs[hotspots.length % chosenSpecs.length];
-      specIndex = langIndices[targetId % langIndices.length];
+      const wantId = preferredLangIds[hotspots.length % preferredLangIds.length];
+      const found = atlasEntries.findIndex((e) => e.spec.id === wantId);
+      specIndex = found >= 0 ? found : langIndices[hotspots.length % langIndices.length];
     } else {
       specIndex = hotspots.length % numEntries;
     }
@@ -564,6 +569,7 @@ export function buildImageStructure(
 
   return {
     buffers,
+    instanceSpecIndices,
     imageTexture,
     worldWidth,
     worldHeight,

@@ -136,6 +136,8 @@ export const IMAGE_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uImageTex;
   uniform float uMacroDim;
   uniform float uColorFidelity;
+  uniform float uIsLightTheme;
+  uniform float uColorStyle; // 0 = True Photo, 1 = Velvet Rose, 2 = Archival Ink
 
   varying vec2 vUv;
   varying vec2 vUvFlip;
@@ -156,25 +158,57 @@ export const IMAGE_FRAGMENT_SHADER = /* glsl */ `
     vec3 exactRgb = texture2D(uImageTex, clamp(vImageUv, 0.001, 0.999)).rgb;
     vec3 baseCol = mix(vColor, exactRgb, uColorFidelity);
 
-    // Keep very dark features (pupils, lashes, dark hair) subtly readable as 3D text on #050507
     float lum = dot(baseCol, vec3(0.2126, 0.7152, 0.0722));
-    float shadowLift = smoothstep(0.14, 0.0, lum) * 0.055;
-    baseCol = baseCol + vec3(shadowLift);
+    if (uColorStyle > 0.5 && uColorStyle < 1.5) {
+      // Velvet Rose palette: deep crimson -> hot rose -> pastel blush -> white rose
+      vec3 cDeep = vec3(0.26, 0.03, 0.11);
+      vec3 cMid  = vec3(0.85, 0.27, 0.48);
+      vec3 cSoft = vec3(1.00, 0.70, 0.80);
+      vec3 cRim  = vec3(1.00, 0.94, 0.96);
+      vec3 roseCol = lum < 0.35
+        ? mix(cDeep, cMid, lum / 0.35)
+        : lum < 0.72
+          ? mix(cMid, cSoft, (lum - 0.35) / 0.37)
+          : mix(cSoft, cRim, (lum - 0.72) / 0.28);
+      baseCol = roseCol;
+    } else if (uColorStyle >= 1.5) {
+      // Archival Ink: crisp high-contrast editorial monochrome
+      float mono = clamp((lum - 0.06) * 1.12, 0.0, 1.0);
+      baseCol = vec3(mono * 0.96, mono * 0.95, mono * 0.98);
+    }
 
-    // Subtle 3D Fresnel slope lighting so depth relief reads clearly when orbiting
+    // Keep dark features legible on dark canvas; deepen & saturate ink on light canvas
+    lum = dot(baseCol, vec3(0.2126, 0.7152, 0.0722));
+    if (uIsLightTheme > 0.5) {
+      // Rich archival ink contrast on light studio paper (prevents washed-out pastels)
+      baseCol = pow(max(baseCol, vec3(0.001)), vec3(1.38));
+      float newLum = dot(baseCol, vec3(0.2126, 0.7152, 0.0722));
+      baseCol = clamp(mix(vec3(newLum), baseCol, 1.28), 0.0, 0.85);
+    } else {
+      float darkLift = smoothstep(0.14, 0.0, lum) * 0.055;
+      baseCol = baseCol + vec3(darkLift);
+    }
+
+    // Subtle 3D Fresnel slope lighting (add glow in dark mode; deepen rim slightly in light mode)
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float ndotv = abs(dot(normalize(vWorldNormal), viewDir));
     float fresnel = pow(1.0 - ndotv, 2.0);
     float contourLift = vTier > 0.5 && vTier < 1.5 ? 0.06 : 0.0;
-    baseCol += baseCol * (fresnel * 0.28 + contourLift);
+    if (uIsLightTheme > 0.5) {
+      baseCol *= 1.0 - fresnel * 0.16 - contourLift * 0.5;
+    } else {
+      baseCol += baseCol * (fresnel * 0.28 + contourLift);
+    }
 
     // Macro focus depth separation during close-up read tour
     float camDist = length(cameraPosition - vWorldPos);
     float depthFalloff = mix(1.0, smoothstep(6.0, 1.15, camDist) * 0.6 + 0.4, uMacroDim);
-    float gatherGlow = (1.0 - vGatherFactor) * 0.18;
+    float gatherGlow = (1.0 - vGatherFactor) * (uIsLightTheme > 0.5 ? 0.04 : 0.18);
 
     vec3 finalCol = baseCol * depthFalloff + baseCol * gatherGlow;
-    float strokeAlpha = smoothstep(0.18, 0.68, mask);
+    float strokeAlpha = uIsLightTheme > 0.5
+      ? smoothstep(0.14, 0.50, mask)
+      : smoothstep(0.18, 0.68, mask);
     float outAlpha = strokeAlpha * vAlpha * 0.96;
     if (outAlpha < 0.02) discard;
 
@@ -197,6 +231,8 @@ export function createImageStructureMaterial(
       uSculptProgress: { value: 0 },
       uMacroDim: { value: 0 },
       uColorFidelity: { value: 0.92 },
+      uIsLightTheme: { value: 0 },
+      uColorStyle: { value: 0 },
       uWorldSize: { value: new THREE.Vector2(worldWidth, worldHeight) },
     },
     vertexShader: IMAGE_VERTEX_SHADER,

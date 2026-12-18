@@ -13,15 +13,18 @@ export const TIMELINE_PHASES: PhaseStep[] = [
   { id: "weave", label: "weave", startSec: 2.2 },
   { id: "sculpt", label: "sculpt", startSec: 5.5 },
   { id: "read", label: "read", startSec: 11.2 },
-  { id: "reveal", label: "reveal", startSec: 20.0 },
+  { id: "reveal", label: "reveal", startSec: 22.0 },
 ];
 
 export const SPOT_START = 11.4;
 export const SPOT_DUR = 1.7;
 export const SPOT_COUNT = 5;
 export const SPOT_END = SPOT_START + SPOT_COUNT * SPOT_DUR; // 19.9
+export const RAPID_SPOT_COUNT = 5;
+export const RAPID_SPOT_DUR = 0.4;
+export const RAPID_SPOT_END = SPOT_END + RAPID_SPOT_COUNT * RAPID_SPOT_DUR; // 21.9
 export const SCULPT_END = 11.2;
-export const TOTAL_DURATION = 23.5;
+export const TOTAL_DURATION = 25.5;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -56,7 +59,7 @@ export function evaluateTimeline(
   const progress = elapsed / TOTAL_DURATION;
 
   let activePhase: PhaseId = "trace";
-  if (elapsed >= 20.0) activePhase = "reveal";
+  if (elapsed >= 22.0) activePhase = "reveal";
   else if (elapsed >= 11.2) activePhase = "read";
   else if (elapsed >= 5.5) activePhase = "sculpt";
   else if (elapsed >= 2.2) activePhase = "weave";
@@ -67,9 +70,9 @@ export function evaluateTimeline(
   // 4.2 -> 9.8s: flat sketch extrudes smoothly into 3D sculpted depth relief
   const sculptProgress = quintic((elapsed - 4.2) / 5.6);
 
-  // Subtle macro depth falloff during read pass
+  // Subtle macro depth falloff during read pass (including 2s rapid burst)
   const macroIn = smoothstep(10.8, 11.8, elapsed);
-  const macroOut = 1.0 - smoothstep(19.3, 20.4, elapsed);
+  const macroOut = 1.0 - smoothstep(21.3, 22.4, elapsed);
   const macroDim = macroIn * macroOut;
 
   let wordCount = 0;

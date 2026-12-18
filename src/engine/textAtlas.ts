@@ -67,9 +67,10 @@ export function ensureFontsLoaded(specs: AtlasPhraseSpec[]): Promise<void> {
 export async function createDynamicTextAtlas(
   renderer: THREE.WebGLRenderer,
   mode: TextAtlasMode,
-  customText: string
+  customText: string,
+  translatedPhrases?: Record<number, string>
 ): Promise<TextAtlasResult> {
-  const specs = buildPhraseSpecs(mode, customText);
+  const specs = buildPhraseSpecs(mode, customText, translatedPhrases);
   await ensureFontsLoaded(specs);
 
   const maxTex = renderer.capabilities.maxTextureSize || 4096;
@@ -209,7 +210,8 @@ export interface SpotlightTextureResult {
 
 export function createSpotlightTexture(
   spec: AtlasPhraseSpec,
-  glowColor = "rgba(255, 255, 255, 0.85)"
+  glowColor = "rgba(255, 255, 255, 0.85)",
+  isLightTheme = false
 ): SpotlightTextureResult {
   const fs = 144;
   const c = document.createElement("canvas");
@@ -223,9 +225,9 @@ export function createSpotlightTexture(
   c.width = textW + padX * 2;
   c.height = H;
 
-  // Soft dark halo backing so macro spotlight text stays crisp over bright areas
+  // Soft halo backing so macro spotlight text stays crisp over bright/dark areas
   ctx.filter = "blur(42px)";
-  ctx.fillStyle = "rgba(5, 5, 7, 0.88)";
+  ctx.fillStyle = isLightTheme ? "rgba(244, 244, 246, 0.92)" : "rgba(5, 5, 7, 0.88)";
   ctx.fillRect(padX * 0.55, H * 0.2, c.width - padX * 1.1, H * 0.6);
   ctx.filter = "none";
 
@@ -234,9 +236,9 @@ export function createSpotlightTexture(
   ctx.textBaseline = "middle";
   ctx.direction = spec.rtl ? "rtl" : "ltr";
 
-  ctx.shadowColor = glowColor;
-  ctx.shadowBlur = 26;
-  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = isLightTheme ? "rgba(255, 255, 255, 0.9)" : glowColor;
+  ctx.shadowBlur = isLightTheme ? 16 : 26;
+  ctx.fillStyle = isLightTheme ? "#18181b" : "#ffffff";
   ctx.fillText(spec.phrase, c.width / 2, H * 0.52);
   ctx.shadowBlur = 0;
   ctx.fillText(spec.phrase, c.width / 2, H * 0.52);

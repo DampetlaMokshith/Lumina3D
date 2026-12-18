@@ -20,14 +20,19 @@ import { createImageStructureMaterial } from "./imageShaders";
 import {
   evaluateTimeline,
   getHeroCameraPose,
+  RAPID_SPOT_DUR,
+  RAPID_SPOT_END,
   sampleIntroCamera,
   SCULPT_END,
+  SPOT_COUNT,
   SPOT_DUR,
   SPOT_END,
   SPOT_START,
   TOTAL_DURATION,
   type PhaseId,
 } from "./timeline";
+
+export type ColorStyle = "true" | "rose" | "ink";
 
 export interface SceneTelemetry {
   mode: "intro" | "explore";
@@ -37,6 +42,7 @@ export interface SceneTelemetry {
   wordCount: number;
   totalWords: number;
   quoteOpacity: number;
+  isRecording: boolean;
   spot: {
     spec: AtlasPhraseSpec;
     alpha: number;
@@ -49,6 +55,7 @@ interface SpotlightMesh {
   normal: THREE.Vector3;
   frameDist: number;
   startSec: number;
+  dur: number;
   dispose: () => void;
 }
 
@@ -72,6 +79,7 @@ export class LuminaSceneController {
   private atlas: TextAtlasResult | null = null;
   private structure: ImageStructureData | null = null;
   private mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null = null;
+  private lightBackingMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   private material: THREE.ShaderMaterial | null = null;
   private introSpots: SpotlightMesh[] = [];
   private exploreFocus: SpotlightMesh | null = null;
@@ -92,10 +100,18 @@ export class LuminaSceneController {
 
   private currentAtlasKey = "";
   private colorFidelity = 0.94;
+  private bloomStrength = 0.16;
+  private colorStyle: ColorStyle = "true";
+  private isLightTheme = false;
   private onTelemetry: (t: SceneTelemetry) => void;
   private lastUiEmit = 0;
   private disposed = false;
   private resizeObserver: ResizeObserver | null = null;
+  private pointerDown = { x: 0, y: 0, time: 0 };
+  private raycaster = new THREE.Raycaster();
+  private mediaRecorder: MediaRecorder | null = null;
+  private recordedChunks: Blob[] = [];
+  private isRecording = false;
 
   constructor(
     container: HTMLElement,
@@ -143,12 +159,100 @@ export class LuminaSceneController {
 
     window.addEventListener("resize", this.handleResize);
     window.addEventListener("orientationchange", this.handleResize);
+    canvas.addEventListener("pointerdown", this.handlePointerDown);
+    canvas.addEventListener("pointerup", this.handlePointerUp);
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(this.handleResize);
       this.resizeObserver.observe(container);
     }
     this.rafId = requestAnimationFrame(this.loop);
   }
+
+  private handlePointerDown = (e: PointerEvent) => {
+    this.pointerDown = { x: e.clientX, y: e.clientY, time: performance.now() };
+  };
+
+  private handlePointerUp = (e: PointerEvent) => {
+    if (this.mode !== "explore" || !this.structure || !this.atlas) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const dist = Math.hypot(e.clientX - this.pointerDown.x, e.clientY - this.pointerDown.y);
+    if (dist > 6 || performance.now() - this.pointerDown.time > 400) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+
+    const hitPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const planeHit = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(hitPlane, planeHit)) return;
+
+    const halfW = this.structure.worldWidth * 0.56;
+    const halfH = this.structure.worldHeight * 0.56;
+    if (Math.abs(planeHit.x) > halfW || Math.abs(planeHit.y) > halfH) {
+      if (this.exploreFocus) this.overview();
+      return;
+    }
+
+    const posArr = this.structure.buffers.sculptPosLayer;
+    const count = this.structure.buffers.count;
+    const pt = new THREE.Vector3();
+    let bestIdx = -1;
+    let bestDistSq = 0.04;
+
+    for (let i = 0; i < count; i++) {
+      pt.set(posArr[i * 4], posArr[i * 4 + 1], posArr[i * 4 + 2]);
+      const dSq = this.raycaster.ray.distanceSqToPoint(pt);
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx < 0) return;
+    const specIdx = this.structure.instanceSpecIndices[bestIdx];
+    const entry = this.atlas.entries[specIdx];
+    if (!entry) return;
+
+    const quatArr = this.structure.buffers.sculptRot;
+    const colArr = this.structure.buffers.colorMeta;
+    const worldPos = new THREE.Vector3(
+      posArr[bestIdx * 4],
+      posArr[bestIdx * 4 + 1],
+      posArr[bestIdx * 4 + 2]
+    );
+    const q = new THREE.Quaternion(
+      quatArr[bestIdx * 4],
+      quatArr[bestIdx * 4 + 1],
+      quatArr[bestIdx * 4 + 2],
+      quatArr[bestIdx * 4 + 3]
+    );
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize();
+    const col = new THREE.Color(
+      colArr[bestIdx * 4],
+      colArr[bestIdx * 4 + 1],
+      colArr[bestIdx * 4 + 2]
+    );
+
+    this.clearExploreFocus();
+    this.exploreFocus = this.createSpotMesh(entry.spec, worldPos, normal, col);
+    this.exploreFocus.mesh.visible = true;
+    this.exploreFocus.mesh.material.opacity = 0;
+
+    const wp = new THREE.Vector3();
+    const wn = new THREE.Vector3();
+    this.rootGroup.updateMatrixWorld(true);
+    this.exploreFocus.mesh.getWorldPosition(wp);
+    wn.copy(this.exploreFocus.normal).transformDirection(this.rootGroup.matrixWorld);
+
+    const aspectScale = Math.max(1.0, 0.92 / Math.max(0.4, this.camera.aspect));
+    this.flyTo(
+      wp.clone().addScaledVector(wn, this.exploreFocus.frameDist * 1.05 * aspectScale),
+      wp.clone()
+    );
+  };
 
   private handleResize = () => {
     const w = Math.max(1, this.container.clientWidth);
@@ -160,8 +264,17 @@ export class LuminaSceneController {
     this.bloomPass.setSize(w, h);
   };
 
+  public setColorStyle(style: ColorStyle) {
+    this.colorStyle = style;
+    if (this.material) {
+      this.material.uniforms.uColorStyle.value =
+        style === "rose" ? 1 : style === "ink" ? 2 : 0;
+    }
+  }
+
   public setBloomStrength(strength: number) {
-    this.bloomPass.strength = strength;
+    this.bloomStrength = strength;
+    this.bloomPass.strength = this.isLightTheme ? 0 : strength;
   }
 
   public setColorFidelity(fidelity: number) {
@@ -171,16 +284,43 @@ export class LuminaSceneController {
     }
   }
 
+  public setTheme(theme: "dark" | "light") {
+    this.isLightTheme = theme === "light";
+    const bgHex = this.isLightTheme ? "#eaecef" : "#050507";
+    const col = new THREE.Color(bgHex);
+    this.scene.background = col;
+    this.renderer.setClearColor(col, 1);
+    // Disable bloom haze on light background so colors stay crisp and vivid
+    this.bloomPass.strength = this.isLightTheme ? 0 : this.bloomStrength;
+    if (this.material) {
+      this.material.uniforms.uIsLightTheme.value = this.isLightTheme ? 1 : 0;
+    }
+    if (this.lightBackingMesh) {
+      this.lightBackingMesh.visible = this.isLightTheme;
+    }
+    if (this.exploreFocus && this.structure) {
+      const spec = this.exploreFocus.spec;
+      this.focusPhrase(spec);
+    }
+  }
+
   public async rebuild(
     source: HTMLImageElement | HTMLCanvasElement,
     mode: TextAtlasMode,
     customText: string,
     params: ImageBuildParams,
-    playIntro = true
+    playIntro = true,
+    translatedPhrases?: Record<number, string>
   ): Promise<AtlasPhraseSpec[]> {
-    const atlasKey = `${mode}::${customText.trim()}`;
+    const transKey = translatedPhrases ? Object.keys(translatedPhrases).length : 0;
+    const atlasKey = `${mode}::${customText.trim()}::${transKey}`;
     if (!this.atlas || this.currentAtlasKey !== atlasKey) {
-      const nextAtlas = await createDynamicTextAtlas(this.renderer, mode, customText);
+      const nextAtlas = await createDynamicTextAtlas(
+        this.renderer,
+        mode,
+        customText,
+        translatedPhrases
+      );
       if (this.disposed) {
         nextAtlas.dispose();
         return [];
@@ -234,12 +374,33 @@ export class LuminaSceneController {
       nextStructure.worldHeight
     );
     this.material.uniforms.uColorFidelity.value = this.colorFidelity;
+    this.material.uniforms.uIsLightTheme.value = this.isLightTheme ? 1 : 0;
+    this.material.uniforms.uColorStyle.value =
+      this.colorStyle === "rose" ? 1 : this.colorStyle === "ink" ? 2 : 0;
 
     this.mesh = new THREE.Mesh(geom, this.material);
     this.mesh.frustumCulled = false;
     this.rootGroup.add(this.mesh);
 
-    // Build macro spotlight overlays on the 5 detected high-contrast hotspots
+    // Subtle tonal underlay for Light Mode so gaps between text glyphs don't wash out into white
+    const backGeom = new THREE.PlaneGeometry(
+      nextStructure.worldWidth,
+      nextStructure.worldHeight
+    );
+    const backMat = new THREE.MeshBasicMaterial({
+      map: nextStructure.imageTexture,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      color: new THREE.Color("#d4d4d8"),
+    });
+    this.lightBackingMesh = new THREE.Mesh(backGeom, backMat);
+    this.lightBackingMesh.position.z = -0.32;
+    this.lightBackingMesh.visible = this.isLightTheme;
+    this.lightBackingMesh.renderOrder = -1;
+    this.rootGroup.add(this.lightBackingMesh);
+
+    // Build macro spotlight overlays: first 5 (1.7s each) + 5 rapid-burst (0.4s each over 2s)
     this.introSpots = nextStructure.hotspots.map((hs, i) => {
       const entry = this.atlas!.entries[hs.specIndex] ?? this.atlas!.entries[0];
       const spot = this.createSpotMesh(
@@ -248,7 +409,13 @@ export class LuminaSceneController {
         hs.normal,
         hs.color
       );
-      spot.startSec = SPOT_START + i * SPOT_DUR;
+      if (i < SPOT_COUNT) {
+        spot.startSec = SPOT_START + i * SPOT_DUR;
+        spot.dur = SPOT_DUR;
+      } else {
+        spot.startSec = SPOT_END + (i - SPOT_COUNT) * RAPID_SPOT_DUR;
+        spot.dur = RAPID_SPOT_DUR;
+      }
       return spot;
     });
 
@@ -270,7 +437,7 @@ export class LuminaSceneController {
     const glowHex = `rgba(${Math.round(Math.min(255, tint.r * 255 + 80))}, ${Math.round(
       Math.min(255, tint.g * 255 + 70)
     )}, ${Math.round(Math.min(255, tint.b * 255 + 80))}, 0.9)`;
-    const tex = createSpotlightTexture(spec, glowHex);
+    const tex = createSpotlightTexture(spec, glowHex, this.isLightTheme);
 
     let tw = 0.38;
     const th = (tw / tex.textFrac / tex.aspect) * tex.textH;
@@ -302,6 +469,7 @@ export class LuminaSceneController {
       normal: normal.clone(),
       frameDist,
       startSec: 0,
+      dur: SPOT_DUR,
       dispose: () => {
         this.rootGroup.remove(mesh);
         geom.dispose();
@@ -344,6 +512,9 @@ export class LuminaSceneController {
 
   private enterExploreImmediate() {
     this.mode = "explore";
+    if (this.isRecording) {
+      this.stopReelRecording();
+    }
     this.clearExploreFocus();
     for (const s of this.introSpots) s.mesh.visible = false;
     if (this.structure && this.material) {
@@ -422,6 +593,59 @@ export class LuminaSceneController {
     a.click();
   }
 
+  public startReelRecording(): boolean {
+    if (this.isRecording) {
+      this.stopReelRecording();
+      return false;
+    }
+    if (typeof MediaRecorder === "undefined" || typeof this.canvas.captureStream !== "function") {
+      return false;
+    }
+
+    // Record at native viewport resolution, 30fps, 6 Mbps WebM
+    const stream = this.canvas.captureStream(30);
+    const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+      ? "video/webm;codecs=vp9"
+      : "video/webm";
+
+    this.recordedChunks = [];
+    const recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: 6_000_000,
+    });
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) this.recordedChunks.push(e.data);
+    };
+    recorder.onstop = () => {
+      this.isRecording = false;
+      this.mediaRecorder = null;
+      if (this.recordedChunks.length > 0) {
+        const blob = new Blob(this.recordedChunks, { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "luminatext-3d-reel.webm";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+      this.emitTelemetry(true);
+    };
+
+    this.mediaRecorder = recorder;
+    this.isRecording = true;
+    recorder.start(250);
+    this.replay();
+    return true;
+  }
+
+  public stopReelRecording() {
+    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+      this.mediaRecorder.stop();
+    } else {
+      this.isRecording = false;
+    }
+  }
+
   private flyTo(pos: THREE.Vector3, target: THREE.Vector3) {
     this.flyPos.copy(pos);
     this.flyTarget.copy(target);
@@ -451,7 +675,7 @@ export class LuminaSceneController {
     this.rootGroup.rotation.y =
       t < SCULPT_END
         ? Math.sin(t * 0.35) * 0.04
-        : t < SPOT_END
+        : t < RAPID_SPOT_END
           ? 0.03 * Math.cos((t - SCULPT_END) * 0.4)
           : 0.0;
     this.rootGroup.updateMatrixWorld(true);
@@ -470,11 +694,11 @@ export class LuminaSceneController {
       );
     } else if (t < SPOT_END && this.introSpots.length > 0) {
       const idx = Math.min(
-        this.introSpots.length - 1,
+        Math.min(SPOT_COUNT, this.introSpots.length) - 1,
         Math.max(0, Math.floor((t - SPOT_START) / SPOT_DUR))
       );
       const s = this.introSpots[idx];
-      const local = clamp01((t - s.startSec) / SPOT_DUR);
+      const local = clamp01((t - s.startSec) / s.dur);
       const wp = new THREE.Vector3();
       const wn = new THREE.Vector3();
       s.mesh.getWorldPosition(wp);
@@ -484,6 +708,22 @@ export class LuminaSceneController {
       this.desiredPos.copy(wp).addScaledVector(wn, dist);
       this.desiredTarget.copy(wp);
       follow = 3.8;
+    } else if (t < RAPID_SPOT_END && this.introSpots.length > SPOT_COUNT) {
+      const rapidIdx = Math.min(
+        this.introSpots.length - 1,
+        SPOT_COUNT + Math.max(0, Math.floor((t - SPOT_END) / RAPID_SPOT_DUR))
+      );
+      const s = this.introSpots[rapidIdx];
+      const local = clamp01((t - s.startSec) / s.dur);
+      const wp = new THREE.Vector3();
+      const wn = new THREE.Vector3();
+      s.mesh.getWorldPosition(wp);
+      wn.copy(s.normal).transformDirection(this.rootGroup.matrixWorld);
+      const aspectScale = Math.max(1.0, 0.92 / Math.max(0.4, this.camera.aspect));
+      const dist = s.frameDist * aspectScale * (1.15 - 0.22 * smooth(0, 1, local));
+      this.desiredPos.copy(wp).addScaledVector(wn, dist);
+      this.desiredTarget.copy(wp);
+      follow = 9.5;
     } else {
       getHeroCameraPose(
         this.structure.worldWidth,
@@ -496,9 +736,11 @@ export class LuminaSceneController {
     }
 
     for (const s of this.introSpots) {
+      const fadeIn = Math.min(0.35, s.dur * 0.22);
+      const fadeOut = Math.min(0.32, s.dur * 0.22);
       const a =
-        smooth(s.startSec - 0.12, s.startSec + 0.38, t) *
-        (1 - smooth(s.startSec + SPOT_DUR - 0.32, s.startSec + SPOT_DUR + 0.05, t));
+        smooth(s.startSec - fadeIn * 0.35, s.startSec + fadeIn, t) *
+        (1 - smooth(s.startSec + s.dur - fadeOut, s.startSec + s.dur + 0.04, t));
       s.mesh.visible = a > 0.002;
       s.mesh.material.opacity = a;
       s.mesh.scale.setScalar(0.88 + 0.12 * a);
@@ -528,6 +770,7 @@ export class LuminaSceneController {
       wordCount: snap.wordCount,
       totalWords,
       quoteOpacity: snap.quoteOpacity,
+      isRecording: this.isRecording,
       spot: spotInfo,
     });
   }
@@ -550,6 +793,7 @@ export class LuminaSceneController {
       wordCount: totalWords,
       totalWords,
       quoteOpacity: this.exploreFocus ? 0 : this.quoteFade,
+      isRecording: this.isRecording,
       spot: this.exploreFocus
         ? {
             spec: this.exploreFocus.spec,
@@ -614,6 +858,12 @@ export class LuminaSceneController {
       this.mesh.geometry.dispose();
       this.mesh = null;
     }
+    if (this.lightBackingMesh) {
+      this.rootGroup.remove(this.lightBackingMesh);
+      this.lightBackingMesh.geometry.dispose();
+      this.lightBackingMesh.material.dispose();
+      this.lightBackingMesh = null;
+    }
     if (this.material) {
       this.material.dispose();
       this.material = null;
@@ -625,9 +875,12 @@ export class LuminaSceneController {
 
   public dispose() {
     this.disposed = true;
+    this.stopReelRecording();
     cancelAnimationFrame(this.rafId);
     window.removeEventListener("resize", this.handleResize);
     window.removeEventListener("orientationchange", this.handleResize);
+    this.canvas.removeEventListener("pointerdown", this.handlePointerDown);
+    this.canvas.removeEventListener("pointerup", this.handlePointerUp);
     this.resizeObserver?.disconnect();
     this.disposeGeometryAndSpots();
     this.structure?.dispose();
